@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0-beta.1",
+  "commit": "727d59f6",
+  "buildDate": "2026-11-28T15:15:01Z",
+  "schemaVersion": 1,
+  "platform": "linux/amd64",
+  "pluginUrl": "https://raw.githubusercontent.com/Green3785/Vectra/main/vectra-agent.plg",
+  "txzUrl": "https://github.com/Green3785/Vectra/releases/download/v0.1.0-beta.1/vectra-agent-0.1.0_beta.1-x86_64-1.txz",
+  "txzSha256": "69a072f302d1af8b3e91ead2d2d252ef4cc9e49d0e666b6a3dd80df78b783b9e",
+  "txzName": "vectra-agent-0.1.0_beta.1-x86_64-1.txz",
+  "minUnraidVersion": "7.1.4",
+  "minSourceVersion": "0.1.0-preview.20261128.1"
+}

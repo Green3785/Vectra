@@ -1,0 +1,65 @@
+<?xml version='1.0' standalone='yes'?>
+<!DOCTYPE PLUGIN [
+  <!ENTITY name "vectra-agent">
+  <!ENTITY author "Vectra Community">
+  <!ENTITY version "0.1.0-beta.1">
+  <!ENTITY plugin_url "https://raw.githubusercontent.com/Green3785/Vectra/main/vectra-agent.plg">
+  <!ENTITY txz_url "https://github.com/Green3785/Vectra/releases/download/v0.1.0-beta.1/vectra-agent-0.1.0_beta.1-x86_64-1.txz">
+  <!ENTITY txz_sha256 "69a072f302d1af8b3e91ead2d2d252ef4cc9e49d0e666b6a3dd80df78b783b9e">
+  <!ENTITY txz_name "vectra-agent-0.1.0_beta.1-x86_64-1.txz">
+  <!ENTITY min_unraid_version "7.1.4">
+]>
+<PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&plugin_url;"
+  launch="VectraAgent" min="&min_unraid_version;" icon="vectra-agent.png">
+  <CHANGES>
+    ## 0.1.0-beta.1
+    - Verified candidate preflight, safe first-install initialization and runtime-only rollback.
+    - Release validation mode: public-artifact-verified.
+  </CHANGES>
+  <FILE Run="/bin/bash" Method="install"><INLINE><![CDATA[
+: # Public artifact was verified before rendering.
+# Unknown platform versions cannot bypass candidate checks.
+UNRAID_VERSION=$(sed -n 's/^version="\([^"]*\)".*/\1/p' /etc/unraid-version 2>/dev/null | head -n1)
+if [ -z "$UNRAID_VERSION" ]; then
+  echo 'Vectra Agent: unable to determine Unraid version'
+  exit 1
+fi
+/usr/bin/php -r 'exit(version_compare($argv[1], $argv[2], ">=") ? 0 : 1);' "$UNRAID_VERSION" '7.1.4' || exit 1
+]]></INLINE></FILE>
+  <FILE Name="/boot/config/plugins/&name;/&txz_name;">
+    <URL>&txz_url;</URL><SHA256>&txz_sha256;</SHA256>
+  </FILE>
+  <FILE Run="/bin/bash" Method="install"><INLINE><![CDATA[
+set -eu
+umask 077
+TXZ_FILE='/boot/config/plugins/vectra-agent/vectra-agent-0.1.0_beta.1-x86_64-1.txz'
+EXPECTED_SHA='69a072f302d1af8b3e91ead2d2d252ef4cc9e49d0e666b6a3dd80df78b783b9e'
+[ -f "$TXZ_FILE" ] && [ ! -L "$TXZ_FILE" ] || exit 1
+ACTUAL_SHA=$(sha256sum "$TXZ_FILE" | cut -d' ' -f1)
+[ "$ACTUAL_SHA" = "$EXPECTED_SHA" ] || { echo 'Vectra Agent: package checksum mismatch'; exit 1; }
+WORK=$(mktemp -d /var/tmp/vectra-install.XXXXXXXX)
+trap 'rm -rf "$WORK"' EXIT HUP INT TERM
+# Extract a single trusted member to a private destination; no archive paths are
+# installed before the candidate package-check + preflight have succeeded.
+tar -xOf "$TXZ_FILE" usr/local/libexec/vectra-agent/install-candidate > "$WORK/install-candidate"
+chmod 700 "$WORK/install-candidate"
+cat > "$WORK/manifest.json" <<'VECTRA_MANIFEST'
+{"version":"0.1.0-beta.1","commit":"727d59f6","buildDate":"2026-11-28T15:15:01Z","schemaVersion":1,"platform":"linux/amd64","pluginUrl":"https://raw.githubusercontent.com/Green3785/Vectra/main/vectra-agent.plg","txzUrl":"https://github.com/Green3785/Vectra/releases/download/v0.1.0-beta.1/vectra-agent-0.1.0_beta.1-x86_64-1.txz","txzSha256":"69a072f302d1af8b3e91ead2d2d252ef4cc9e49d0e666b6a3dd80df78b783b9e","txzName":"vectra-agent-0.1.0_beta.1-x86_64-1.txz","minUnraidVersion":"7.1.4","minSourceVersion":"0.1.0-preview.20261128.1"}
+VECTRA_MANIFEST
+# This coordinator owns preflight, consistent backup, stop confirmation,
+# healthcheck, release-metadata.json commit and runtime-only rollback.
+# Missing configuration prepares only management/checker resources.
+/usr/bin/php "$WORK/install-candidate" --stage "$TXZ_FILE" "$EXPECTED_SHA" "$WORK/manifest.json"
+]]></INLINE></FILE>
+  <FILE Run="/bin/bash" Method="remove"><INLINE><![CDATA[
+if [ -f /boot/config/plugins/vectra-agent/bootstrap-pending.json ]; then
+  echo 'Vectra Agent: initialization is pending; preserve its transaction for recovery'
+  exit 1
+fi
+if [ -x /etc/rc.d/rc.vectra-agent ]; then
+  /etc/rc.d/rc.vectra-agent stop || exit 1
+fi
+removepkg vectra-agent || exit 1
+echo 'Vectra Agent removed; saved configuration and data are preserved.'
+]]></INLINE></FILE>
+</PLUGIN>
